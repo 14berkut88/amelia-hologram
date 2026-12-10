@@ -119,8 +119,8 @@ class FloatingService : Service() {
 
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        v as TextView
-                        v.text = if (v.text == "✦\nА") {
+                        val label = v as TextView
+                        label.text = if (label.text == "✦\nА") {
                             "Привет, Лёш!"
                         } else {
                             "✦\nА"
