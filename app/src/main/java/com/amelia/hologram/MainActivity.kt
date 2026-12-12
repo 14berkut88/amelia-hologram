@@ -25,8 +25,71 @@ import android.view.animation.LinearInterpolator
 import kotlin.math.sin
 import kotlin.math.PI
 import kotlin.random.Random
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import android.os.Handler
+import android.os.Looper
 
 class MainActivity : Activity() {
+
+    private lateinit var updateStatus: TextView
+
+    private fun checkUpdates() {
+        updateStatus.text = "✦ Проверяю обновления..."
+
+        Thread {
+            try {
+                val url = URL(
+                    "https://raw.githubusercontent.com/14berkut88/amelia-hologram/main/version.json"
+                )
+                val connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+                connection.requestMethod = "GET"
+
+                val data = connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+                connection.disconnect()
+
+                val remote = JSONObject(data)
+                val latest = remote.getString("version")
+                val current = packageManager
+                    .getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+
+                fun parts(v: String) = v.split(".").map {
+                    it.toIntOrNull() ?: 0
+                }
+
+                val newer = parts(latest).compareTo(parts(current)) > 0
+
+                Handler(Looper.getMainLooper()).post {
+                    updateStatus.text = if (newer) {
+                        "✦ Доступна новая версия: $latest\\nНажми здесь, чтобы открыть загрузку."
+                    } else {
+                        "✦ Амелька обновлена. Версия $current"
+                    }
+
+                    updateStatus.setOnClickListener {
+                        if (newer) {
+                            startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(remote.getString("releaseUrl"))
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Handler(Looper.getMainLooper()).post {
+                    updateStatus.text = "Не удалось проверить обновления. Нажми, чтобы повторить."
+                    updateStatus.setOnClickListener { checkUpdates() }
+                }
+            }
+        }.start()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,7 +162,16 @@ class MainActivity : Activity() {
             }
         }
 
+        updateStatus = TextView(this).apply {
+            text = "✦ Проверка обновлений..."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(205, 170, 255))
+            setPadding(12, 16, 12, 16)
+        }
+
         layout.addView(title)
+        layout.addView(updateStatus)
 
         layout.addView(
             scene,
@@ -121,6 +193,7 @@ class MainActivity : Activity() {
         layout.addView(start)
         layout.addView(stop)
         setContentView(layout)
+        checkUpdates()
     }
 }
 
