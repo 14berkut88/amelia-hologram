@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val url = URL(
-                    "https://raw.githubusercontent.com/14berkut88/amelia-hologram/main/version.json"
+                    "https://raw.githubusercontent.com/14berkut88/amelia-hologram-updates/main/version.json"
                 )
                 val connection = url.openConnection() as HttpURLConnection
                 connection.connectTimeout = 8000
