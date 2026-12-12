@@ -5,12 +5,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v7
 
       - name: Setup Java
@@ -31,11 +34,76 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Set application version
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace(
+              'versionCode = 1',
+              f'versionCode = {os.environ["VERSION_CODE"]}'
+          )
+          s = s.replace(
+              'versionName = "0.1"',
+              f'versionName = "1.0.{os.environ["VERSION_CODE"]}"'
+          )
+          p.write_text(s)
+          print("Application version:", os.environ["VERSION_CODE"])
+          PY
+
       - name: Build APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Amelia-Hologram-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Checkout public updates repository
+        uses: actions/checkout@v7
+        with:
+          repository: 14berkut88/amelia-hologram-updates
+          token: ${{ secrets.UPDATES_TOKEN }}
+          path: updates
+
+      - name: Publish APK and version manifest
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk updates/Amelia-Hologram.apk
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          version = f'1.0.{os.environ["VERSION_CODE"]}'
+
+          data = {
+              "version": version,
+              "releaseUrl": "https://raw.githubusercontent.com/14berkut88/amelia-hologram-updates/main/Amelia-Hologram.apk"
+          }
+
+          Path("updates/version.json").write_text(
+              json.dumps(data, indent=2) + "\n"
+          )
+          print("Published version:", version)
+          PY
+
+          cd updates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Amelia-Hologram.apk version.json
+
+          if git diff --cached --quiet; then
+            echo "No publication changes."
+          else
+            git commit -m "Publish Amelia Hologram ${VERSION_CODE}"
+            git push origin HEAD:main
+          fi
