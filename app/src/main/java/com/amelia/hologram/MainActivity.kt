@@ -96,8 +96,9 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (e: Exception) {
+                val reason = "${e.javaClass.simpleName}: ${e.message ?: "нет описания"}"
                 Handler(Looper.getMainLooper()).post {
-                    updateStatus.text = "Не удалось проверить обновления. Нажми, чтобы повторить."
+                    updateStatus.text = "Ошибка проверки:\\n$reason\\nНажми для повтора."
                     updateStatus.setOnClickListener { checkUpdates() }
                 }
             }
