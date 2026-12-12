@@ -229,9 +229,9 @@ class FloatingService : Service() {
             isFillViewport = true
             addView(
                 messages,
-                ScrollView.LayoutParams(
-                    ScrollView.LayoutParams.MATCH_PARENT,
-                    ScrollView.LayoutParams.WRAP_CONTENT
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
                 )
             )
         }
@@ -308,7 +308,7 @@ class FloatingService : Service() {
         val input = EditText(this).apply {
             hint = "Написать сообщение..."
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(155, 140, 170))
