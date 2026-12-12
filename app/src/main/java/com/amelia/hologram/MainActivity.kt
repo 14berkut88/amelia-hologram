@@ -62,7 +62,20 @@ class MainActivity : Activity() {
                     it.toIntOrNull() ?: 0
                 }
 
-                val newer = parts(latest).compareTo(parts(current)) > 0
+                val remoteParts = parts(latest)
+                val currentParts = parts(current)
+                var comparison = 0
+
+                for (i in 0 until maxOf(remoteParts.size, currentParts.size)) {
+                    val diff = remoteParts.getOrElse(i) { 0 }
+                        .compareTo(currentParts.getOrElse(i) { 0 })
+                    if (diff != 0) {
+                        comparison = diff
+                        break
+                    }
+                }
+
+                val newer = comparison > 0
 
                 Handler(Looper.getMainLooper()).post {
                     updateStatus.text = if (newer) {
