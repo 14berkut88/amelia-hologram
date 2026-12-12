@@ -8,14 +8,16 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.*
-import android.widget.TextView
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.Toast
 import android.content.pm.ServiceInfo
 import kotlin.math.abs
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private var avatar: TextView? = null
+    private var avatar: View? = null
     private lateinit var params: WindowManager.LayoutParams
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -62,23 +64,42 @@ class FloatingService : Service() {
     private fun createAvatar() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
-        val view = TextView(this).apply {
-            text = "✦\nА"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(18, 12, 18, 12)
-
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.rgb(100, 35, 155))
-                setStroke(3, Color.rgb(80, 255, 190))
-            }
+        val border = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.rgb(65, 25, 100))
+            setStroke(3, Color.rgb(80, 255, 190))
         }
 
+        val container = FrameLayout(this).apply {
+            background = border
+            elevation = 12f
+        }
+
+        val image = ImageView(this).apply {
+            setImageResource(R.drawable.amelia_avatar)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+            }
+            clipToOutline = true
+        }
+
+        val size = (72 * resources.displayMetrics.density).toInt()
+        val inset = (4 * resources.displayMetrics.density).toInt()
+
+        container.addView(
+            image,
+            FrameLayout.LayoutParams(
+                size - inset * 2,
+                size - inset * 2,
+                Gravity.CENTER
+            )
+        )
+
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            size,
+            size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -94,7 +115,7 @@ class FloatingService : Service() {
         var touchY = 0f
         var moved = false
 
-        view.setOnTouchListener { v, event ->
+        container.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = params.x
@@ -119,12 +140,11 @@ class FloatingService : Service() {
 
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val label = v as TextView
-                        label.text = if (label.text == "✦\nА") {
-                            "Привет, Лёш!"
-                        } else {
-                            "✦\nА"
-                        }
+                        Toast.makeText(
+                            this,
+                            "Привет, Лёш! ❤️",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     true
                 }
@@ -133,8 +153,8 @@ class FloatingService : Service() {
             }
         }
 
-        windowManager.addView(view, params)
-        avatar = view
+        windowManager.addView(container, params)
+        avatar = container
     }
 
     override fun onDestroy() {
