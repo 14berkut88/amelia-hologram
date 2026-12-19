@@ -11,72 +11,108 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Checks the latest GitHub Release.
- * It does not silently install APKs: Android requires user confirmation.
+ * The single update source for the app: version.json in the public updates repo.
+ * It only opens the download URL; Android installation remains a user action.
  */
 object UpdateChecker {
-    private const val RELEASE_API =
-        "https://api.github.com/repos/14berkut88/amelia-hologram/releases/latest"
+    private const val MANIFEST_URL =
+        "https://raw.githubusercontent.com/14berkut88/amelia-hologram-updates/main/version.json"
 
     data class Result(
         val updateAvailable: Boolean,
+        val currentVersion: String,
         val latestVersion: String?,
-        val releaseUrl: String?,
+        val downloadUrl: String?,
         val message: String
     )
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun check(context: Context, callback: (Result) -> Unit) {
         val appContext = context.applicationContext
         executor.execute {
+            val current = runCatching {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+                    ?: "0.0.0"
+            }.getOrDefault("0.0.0")
+
             val result = try {
-                val connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
+                val connection = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 10000
-                    readTimeout = 10000
-                    setRequestProperty("Accept", "application/vnd.github+json")
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("User-Agent", "Amelia-Hologram-Android")
                 }
 
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        error("Сервер обновлений ответил HTTP $status")
+                    }
 
-                val json = JSONObject(body)
-                val tag = json.optString("tag_name").removePrefix("v")
-                val htmlUrl = json.optString("html_url")
-                val current = appContext.packageManager
-                    .getPackageInfo(appContext.packageName, 0)
-                    .versionName.orEmpty()
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val manifest = JSONObject(body)
+                    val latest = manifest.getString("version").trim()
+                    require(latest.matches(Regex("\\d+(\\.\\d+){1,3}"))) {
+                        "Некорректный номер версии в version.json"
+                    }
 
-                val newer = compareVersions(tag, current) > 0
+                    val downloadUrl = manifest.getString("releaseUrl").trim()
+                    val parsedUrl = Uri.parse(downloadUrl)
+                    require(parsedUrl.scheme == "https" && !parsedUrl.host.isNullOrBlank()) {
+                        "Некорректная HTTPS-ссылка загрузки"
+                    }
+
+                    val newer = compareVersions(latest, current) > 0
+                    Result(
+                        updateAvailable = newer,
+                        currentVersion = current,
+                        latestVersion = latest,
+                        downloadUrl = downloadUrl,
+                        message = if (newer) {
+                            "Доступна новая версия $latest"
+                        } else {
+                            "Амелька обновлена · версия $current"
+                        }
+                    )
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (error: Exception) {
                 Result(
-                    updateAvailable = newer,
-                    latestVersion = tag,
-                    releaseUrl = htmlUrl,
-                    message = if (newer) "Доступна версия $tag" else "Установлена актуальная версия"
+                    updateAvailable = false,
+                    currentVersion = current,
+                    latestVersion = null,
+                    downloadUrl = null,
+                    message = "Не удалось проверить обновления: ${error.message ?: "ошибка сети"}"
                 )
-            } catch (e: Exception) {
-                Result(false, null, null, "Не удалось проверить обновления: ${e.message ?: "ошибка сети"}")
             }
 
-            main.post { callback(result) }
+            mainHandler.post { callback(result) }
         }
     }
 
-    fun openRelease(context: Context, url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openDownload(context: Context, url: String) {
+        val parsed = Uri.parse(url)
+        require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) {
+            "Разрешены только корректные HTTPS-ссылки"
+        }
+        val intent = Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
-    private fun compareVersions(a: String, b: String): Int {
-        val left = a.split(".", "-", "+").map { it.toIntOrNull() ?: 0 }
-        val right = b.removePrefix("v").split(".", "-", "+").map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(left.size, right.size)) {
-            val x = left.getOrElse(i) { 0 }
-            val y = right.getOrElse(i) { 0 }
-            if (x != y) return x.compareTo(y)
+    private fun compareVersions(leftVersion: String, rightVersion: String): Int {
+        val left = leftVersion.split('.').map { it.toIntOrNull() ?: 0 }
+        val right = rightVersion.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
+        for (index in 0 until maxOf(left.size, right.size)) {
+            val comparison = left.getOrElse(index) { 0 }
+                .compareTo(right.getOrElse(index) { 0 })
+            if (comparison != 0) return comparison
         }
         return 0
     }
