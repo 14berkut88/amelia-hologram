@@ -34,30 +34,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set application version
-        env:
-          VERSION_CODE: ${{ github.run_number }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          p = Path("app/build.gradle.kts")
-          s = p.read_text()
-          s = s.replace(
-              'versionCode = 1',
-              f'versionCode = {os.environ["VERSION_CODE"]}'
-          )
-          s = s.replace(
-              'versionName = "0.1"',
-              f'versionName = "1.0.{os.environ["VERSION_CODE"]}"'
-          )
-          p.write_text(s)
-          print("Application version:", os.environ["VERSION_CODE"])
-          PY
-
       - name: Build APK
-        run: gradle assembleDebug
+        run: |
+          gradle assembleDebug \
+            -PVERSION_CODE="${GITHUB_RUN_NUMBER}" \
+            -PVERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
